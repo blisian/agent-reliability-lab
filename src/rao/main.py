@@ -1,7 +1,9 @@
 import logging
+from typing import Annotated
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException
+from langgraph.graph.state import CompiledStateGraph
 
 from rao.api.schemas import RunRequest, RunResponse
 from rao.orchestration.graph import build_graph
@@ -12,7 +14,7 @@ app = FastAPI(title="Reliable Agent Orchestrator", version="0.1.0")
 graph = build_graph()
 
 
-def get_graph():
+def get_graph() -> CompiledStateGraph:
     return graph
 
 
@@ -22,7 +24,10 @@ async def health() -> dict[str, str]:
 
 
 @app.post("/api/v1/runs", response_model=RunResponse)
-async def create_run(request: RunRequest, runner=Depends(get_graph)) -> RunResponse:
+async def create_run(
+    request: RunRequest,
+    runner: Annotated[CompiledStateGraph, Depends(get_graph)],
+) -> RunResponse:
     if not request.query.strip():
         raise HTTPException(status_code=422, detail="query must not be blank")
     run_id = str(uuid4())
