@@ -4,6 +4,12 @@ from typing import Any, Literal
 from langgraph.graph import END, START, StateGraph
 
 from rao.agents.mock import rag_agent, tool_agent
+from rao.orchestration.reliability import (
+    on_rag_failure,
+    on_tool_failure,
+    retry_policy,
+    timeout_policy,
+)
 from rao.orchestration.state import AgentState, Route
 
 AgentNode = Callable[[AgentState], Any]
@@ -41,11 +47,19 @@ async def compose_node(state: AgentState) -> dict:
 def build_graph(
     rag_node: AgentNode = rag_agent,
     tool_node: AgentNode = tool_agent,
+    max_attempts: int = 2,
+    attempt_timeout_seconds: float = 10.0,
 ):
     builder = StateGraph(AgentState)
     builder.add_node("route", route_node)
-    builder.add_node("rag", rag_node)
-    builder.add_node("tool", tool_node)
+    policy = retry_policy(max_attempts)
+    timeout = timeout_policy(attempt_timeout_seconds)
+    builder.add_node(
+        "rag", rag_node, retry_policy=policy, timeout=timeout, error_handler=on_rag_failure
+    )
+    builder.add_node(
+        "tool", tool_node, retry_policy=policy, timeout=timeout, error_handler=on_tool_failure
+    )
     builder.add_node("compose", compose_node)
     builder.add_edge(START, "route")
     builder.add_conditional_edges("route", after_route, {"rag": "rag", "tool": "tool"})
