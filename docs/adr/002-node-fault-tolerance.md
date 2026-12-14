@@ -17,7 +17,9 @@ Use LangGraph >=1.2 node-level `RetryPolicy`, `TimeoutPolicy`, and
    attempts including the initial attempt.
 2. Apply a 10-second wall-clock limit to each asynchronous agent attempt.
 3. On unrecovered errors, mark `degraded`, retain a machine-readable failed
-   node identifier and produce an explicit `[UNAVAILABLE]` placeholder.
+   node identifier and produce an explicit `[UNAVAILABLE]` placeholder. Use
+   `Command(goto=...)` to explicitly resume the intended branch after the error
+   handler (normal node edges do not automatically continue from the handler).
 4. Do not expose raw exceptions to API clients.
 5. Preserve the original route (rag/tool/both). A `both` request may still
    show results from its successful node.
