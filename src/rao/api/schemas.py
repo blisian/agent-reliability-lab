@@ -9,7 +9,8 @@ class RunRequest(BaseModel):
 
 class RunResponse(BaseModel):
     run_id: str
-    status: Literal["completed"]
+    status: Literal["completed", "degraded"]
     route: Literal["rag", "tool", "both"]
     answer: str
     steps: list[str]
+    failures: list[str] = Field(default_factory=list)
