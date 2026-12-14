@@ -39,6 +39,8 @@ async def create_run(
         "tool_result": None,
         "answer": None,
         "steps": [],
+        "degraded": False,
+        "failures": [],
     }
     try:
         result = await runner.ainvoke(initial)
@@ -50,8 +52,9 @@ async def create_run(
         raise HTTPException(status_code=500, detail="Agent execution failed")
     return RunResponse(
         run_id=run_id,
-        status="completed",
+        status="degraded" if result.get("degraded") else "completed",
         route=result["route"],
         answer=result["answer"],
         steps=result["steps"],
+        failures=result.get("failures", []),
     )
