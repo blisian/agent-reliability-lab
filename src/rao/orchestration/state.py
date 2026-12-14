@@ -11,3 +11,5 @@ class AgentState(TypedDict):
     tool_result: str | None
     answer: str | None
     steps: list[str]
+    degraded: bool
+    failures: list[str]
