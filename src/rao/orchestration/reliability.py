@@ -5,7 +5,7 @@ External side effects must be idempotent before retry is enabled on real tools.
 """
 
 from langgraph.errors import NodeError
-from langgraph.types import RetryPolicy, TimeoutPolicy
+from langgraph.types import Command, RetryPolicy, TimeoutPolicy
 
 from rao.orchestration.state import AgentState
 
@@ -36,15 +36,22 @@ def _failed_result(state: AgentState, error: NodeError, node: str) -> dict:
     }
 
 
-def on_rag_failure(state: AgentState, error: NodeError) -> dict:
-    return {
-        **_failed_result(state, error, "rag"),
-        "rag_result": "[UNAVAILABLE] Document retrieval did not complete.",
-    }
+def on_rag_failure(state: AgentState, error: NodeError) -> Command:
+    # An error handler is a separate execution task: explicitly choose the next node.
+    return Command(
+        update={
+            **_failed_result(state, error, "rag"),
+            "rag_result": "[UNAVAILABLE] Document retrieval did not complete.",
+        },
+        goto="tool" if state["route"] == "both" else "compose",
+    )
 
 
-def on_tool_failure(state: AgentState, error: NodeError) -> dict:
-    return {
-        **_failed_result(state, error, "tool"),
-        "tool_result": "[UNAVAILABLE] Log analysis did not complete.",
-    }
+def on_tool_failure(state: AgentState, error: NodeError) -> Command:
+    return Command(
+        update={
+            **_failed_result(state, error, "tool"),
+            "tool_result": "[UNAVAILABLE] Log analysis did not complete.",
+        },
+        goto="compose",
+    )
