@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from rao.main import app, get_graph
+from rao.orchestration.graph import build_graph
 
 client = TestClient(app)
 
@@ -14,6 +15,7 @@ def test_route_rag() -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "completed"
+    assert data["failures"] == []
     assert data["route"] == "rag"
     assert data["steps"] == ["route", "rag", "compose"]
     assert data["run_id"]
@@ -49,5 +51,21 @@ def test_failure_is_sanitized() -> None:
         assert response.status_code == 500
         assert response.json() == {"detail": "Agent execution failed"}
         assert "secret" not in response.text
+    finally:
+        app.dependency_overrides.clear()
+
+def test_degraded_api_response_does_not_leak_exception() -> None:
+    async def broken_tool(state):
+        raise ValueError("secret backend message")
+
+    app.dependency_overrides[get_graph] = lambda: build_graph(tool_node=broken_tool)
+    try:
+        response = client.post("/api/v1/runs", json={"query": "로그 분석"})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["status"] == "degraded"
+        assert data["failures"] == ["tool"]
+        assert "[UNAVAILABLE]" in data["answer"]
+        assert "secret backend message" not in response.text
     finally:
         app.dependency_overrides.clear()
