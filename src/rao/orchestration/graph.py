@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from typing import Any, Literal
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 
 from rao.agents.mock import rag_agent, tool_agent
@@ -49,6 +50,8 @@ def build_graph(
     tool_node: AgentNode = tool_agent,
     max_attempts: int = 2,
     attempt_timeout_seconds: float = 10.0,
+    *,
+    checkpointer: BaseCheckpointSaver | None = None,
 ):
     builder = StateGraph(AgentState)
     builder.add_node("route", route_node)
@@ -66,4 +69,4 @@ def build_graph(
     builder.add_conditional_edges("rag", after_rag, {"tool": "tool", "compose": "compose"})
     builder.add_edge("tool", "compose")
     builder.add_edge("compose", END)
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)
