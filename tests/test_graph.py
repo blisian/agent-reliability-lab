@@ -1,4 +1,5 @@
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 
 from rao.orchestration.graph import build_graph, select_route
 from rao.orchestration.state import AgentState
@@ -107,3 +108,22 @@ async def test_node_timeout_degrades() -> None:
     ).ainvoke(initial_state("로그"))
     assert result["degraded"] is True
     assert result["failures"] == ["tool"]
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_state_isolated_across_threads() -> None:
+    saver = InMemorySaver()
+    graph = build_graph(checkpointer=saver)
+    first = {"configurable": {"thread_id": "first"}}
+    second = {"configurable": {"thread_id": "second"}}
+    await graph.ainvoke(initial_state("문서"), first)
+    await graph.ainvoke(initial_state("로그"), second)
+
+    rebuilt = build_graph(checkpointer=saver)
+    first_state = await rebuilt.aget_state(first)
+    second_state = await rebuilt.aget_state(second)
+    assert first_state.values["query"] == "문서"
+    assert first_state.values["route"] == "rag"
+    assert second_state.values["query"] == "로그"
+    assert second_state.values["route"] == "tool"
+    assert first_state.next == second_state.next == ()
