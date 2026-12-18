@@ -43,7 +43,9 @@ async def create_run(
         "failures": [],
     }
     try:
-        result = await runner.ainvoke(initial)
+        # Each POST starts an independent execution, not a resumed thread.
+        config = {"configurable": {"thread_id": run_id}}
+        result = await runner.ainvoke(initial, config=config)
     except Exception as exc:
         logger.exception("Agent execution failed", extra={"run_id": run_id})
         raise HTTPException(status_code=500, detail="Agent execution failed") from exc
