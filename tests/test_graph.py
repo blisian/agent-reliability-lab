@@ -1,5 +1,6 @@
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from rao.orchestration.graph import build_graph, select_route
 from rao.orchestration.state import AgentState
@@ -127,3 +128,21 @@ async def test_checkpoint_state_isolated_across_threads() -> None:
     assert second_state.values["query"] == "로그"
     assert second_state.values["route"] == "tool"
     assert first_state.next == second_state.next == ()
+
+
+@pytest.mark.asyncio
+async def test_sqlite_checkpoint_survives_reopen(tmp_path) -> None:
+    db_path = str(tmp_path / "checkpoints.sqlite")
+    config = {"configurable": {"thread_id": "durable-test"}}
+    async with AsyncSqliteSaver.from_conn_string(db_path) as saver:
+        graph = build_graph(checkpointer=saver)
+        result = await graph.ainvoke(initial_state("문서"), config, durability="sync")
+
+    async with AsyncSqliteSaver.from_conn_string(db_path) as saver:
+        rebuilt = build_graph(checkpointer=saver)
+        saved = await rebuilt.aget_state(config)
+        assert saved.values["query"] == "문서"
+        assert saved.values["route"] == "rag"
+        assert saved.values["answer"] == result["answer"]
+        assert saved.values["steps"] == ["route", "rag", "compose"]
+        assert saved.next == ()
