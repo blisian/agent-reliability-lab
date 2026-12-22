@@ -146,3 +146,38 @@ async def test_sqlite_checkpoint_survives_reopen(tmp_path) -> None:
         assert saved.values["answer"] == result["answer"]
         assert saved.values["steps"] == ["route", "rag", "compose"]
         assert saved.next == ()
+
+
+@pytest.mark.asyncio
+async def test_sqlite_resume_skips_completed_rag(tmp_path) -> None:
+    calls = {"rag": 0, "tool": 0}
+
+    async def rag(state: AgentState) -> dict:
+        calls["rag"] += 1
+        return {"rag_result": "evidence", "steps": [*state["steps"], "rag"]}
+
+    async def tool(state: AgentState) -> dict:
+        calls["tool"] += 1
+        return {"tool_result": "analysis", "steps": [*state["steps"], "tool"]}
+
+    config = {"configurable": {"thread_id": "resume-test"}}
+    path = str(tmp_path / "resume.sqlite")
+    async with AsyncSqliteSaver.from_conn_string(path) as saver:
+        graph = build_graph(rag_node=rag, tool_node=tool, checkpointer=saver)
+        await graph.ainvoke(
+            initial_state("문서 로그 분석"),
+            config,
+            interrupt_before=["tool"],
+            durability="sync",
+        )
+        assert (await graph.aget_state(config)).next == ("tool",)
+        assert calls == {"rag": 1, "tool": 0}
+
+    async with AsyncSqliteSaver.from_conn_string(path) as saver:
+        graph = build_graph(rag_node=rag, tool_node=tool, checkpointer=saver)
+        result = await graph.ainvoke(None, config, durability="sync")
+        assert calls == {"rag": 1, "tool": 1}
+        assert result["steps"] == ["route", "rag", "tool", "compose"]
+        assert result["answer"] == "evidence\nanalysis"
+        assert result["degraded"] is False
+        assert (await graph.aget_state(config)).next == ()
